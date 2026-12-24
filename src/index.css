@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@theme {
+  --color-gom-burgundy: #5D161A;
+  --color-gom-burgundy-dark: #471013;
+  --color-gom-espresso: #1B0D0E;
+  --color-gom-charcoal: #261415;
+  --color-gom-cream: #F7F3EA;
+  --color-gom-ivory: #FFFDF7;
+  --color-gom-gold: #D8B76E;
+  --color-gom-gold-dark: #B9944A;
+  --color-gom-terracotta: #A4412A;
+  --color-gom-moss: #354D37;
+  --color-gom-ink: #241715;
+
+  --font-serif: "Lora", "Cormorant Garamond", Georgia, serif;
+  --font-display: "Cormorant Garamond", "Lora", Georgia, serif;
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    color: var(--color-gom-ink);
+    background-color: var(--color-gom-cream);
+  }
+
+  h1, h2, h3, h4, .font-serif {
+    font-family: var(--font-serif);
+  }
+}
+
+/* Họa tiết lưới kim cương mờ đặc trưng nền đỏ rượu vang của nhahanggom.vn */
+.gom-lattice-bg {
+  background-color: #5D161A;
+  background-image:
+    linear-gradient(135deg, rgba(216, 183, 110, 0.08) 25%, transparent 25%),
+    linear-gradient(225deg, rgba(216, 183, 110, 0.08) 25%, transparent 25%),
+    linear-gradient(45deg, rgba(216, 183, 110, 0.08) 25%, transparent 25%),
+    linear-gradient(315deg, rgba(216, 183, 110, 0.08) 25%, #5D161A 25%);
+  background-position: 22px 0, 22px 0, 0 0, 0 0;
+  background-size: 44px 44px;
+  background-repeat: repeat;
+}
+
+.gom-pattern {
+  background-image: radial-gradient(rgba(93, 22, 26, 0.06) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #EFE8DA;
+}
+::-webkit-scrollbar-thumb {
+  background: #C4B090;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9B8360;
+}
