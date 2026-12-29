@@ -1,26 +1,23 @@
-# Website Đặt Bàn & Gọi Món — Nhà Hàng GÔM (Phiên bản Tinh gọn)
+# Website Đặt Bàn Trực Tuyến & Quản Lý Nhà Hàng GÔM
 
-Ứng dụng web tương tác dành cho **Nhà hàng GÔM** (25 Lê Hồng Phong, Hải Châu, Đà Nẵng), xây dựng bằng **React + Vite + Tailwind CSS** và lưu dữ liệu đồng bộ trên `localStorage`.
+Ứng dụng web tương tác cho **Nhà hàng GÔM** (25 Lê Hồng Phong, Hải Châu, Đà Nẵng), xây dựng bằng **React + Vite + Tailwind CSS**.
 
-## Chức năng chính
+## Quy trình nghiệp vụ
 
-### Dành cho Khách hàng
-- **Đặt bàn (`/dat-ban`)**: nhập ngày, giờ, số khách, họ tên, số điện thoại và ghi chú; tự động kiểm tra bàn trống đủ chỗ và tạo mã đặt bàn.
-- **Gọi món (`/goi-mon`)**: xem thực đơn, tìm kiếm/lọc theo danh mục, chọn món và số lượng, chọn bàn đang ngồi và gửi yêu cầu gọi món theo bàn; xem trực tiếp trạng thái món ăn.
+### 1. Khách hàng (không cần đăng nhập)
+- **Xem thông tin & Khám phá thực đơn (`/`, `/thuc-don`)**: xem câu chuyện GÔM, không gian và danh sách món ăn đặc sản miền Trung.
+- **Đặt bàn trực tuyến (`/dat-ban`)**: nhập ngày, giờ, số khách, họ tên, số điện thoại và ghi chú; có tùy chọn **đặt món trước cùng lúc đặt bàn** để bếp chuẩn bị. *(Việc gọi món trực tiếp tại bàn do nhân viên order thực hiện.)*
+- **Tra cứu bàn đã đặt**: bấm nút *Tra cứu bàn đã đặt* trên trang Đặt bàn và nhập tên + số điện thoại.
 
-### Dành cho Nhân viên (`/admin`)
-- **Quản lý đặt bàn (`/admin`)**: xem danh sách, lọc/tìm kiếm, xếp bàn (tự động chặn bàn thiếu chỗ và bàn bị trùng lịch), xác nhận hoặc hủy lượt đặt.
-- **Quản lý gọi món (`/admin/goi-mon`)**: xem đơn món theo từng bàn và cập nhật trạng thái món (`Chờ chuẩn bị` → `Đang chuẩn bị` → `Đã phục vụ`).
-- **Quản lý bàn và thực đơn (`/admin/ban-thuc-don`)**: thêm, sửa thông tin bàn (mã bàn, khu vực, sức chứa, khóa bàn), món ăn và giá món.
-
-## Quy tắc cốt lõi
-1. Bàn được xếp phải **đủ chỗ** (`capacity >= partySize`) và **không bị trùng lịch** (`newStart < existingEnd AND newEnd > existingStart`).
-2. Mỗi đơn gọi món **bắt buộc phải gắn với một bàn** hợp lệ.
+### 2. Nhân viên & Admin (bắt buộc đăng nhập tại `/login`)
+- **Nhân viên (`nhanvien` / `123`)**:
+  - **Quản lý đặt bàn (`/admin`)**: xem danh sách, lọc/tìm kiếm, xếp bàn (đủ chỗ & không trùng lịch), xác nhận đặt bàn (tự động chuyển món đặt trước sang Quản lý gọi món gắn với bàn vừa xếp) hoặc huỷ đặt bàn.
+  - **Quản lý gọi món (`/admin/goi-mon`)**: tạo **order trực tiếp tại bàn** cho khách đang ngồi, theo dõi cả **order tại bàn** lẫn **món đặt trước**, và cập nhật trạng thái từng món (*Chờ chuẩn bị → Đang chuẩn bị → Đã phục vụ*).
+- **Admin (`admin` / `123`)**: kế thừa toàn bộ quyền của Nhân viên và bổ sung **Quản lý bàn & Menu (`/admin/ban-thuc-don`)** để thêm/sửa thông tin bàn, món ăn và giá món.
 
 ## Chạy dự án
 
 ```bash
-cd nhahang-gom
 npm install
 npm run dev
 ```

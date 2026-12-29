@@ -76,7 +76,9 @@ export function ReservationsPage() {
   const handleCancel = async (res) => {
     const ok = await askConfirm({
       title: `Huỷ đặt bàn ${res.bookingCode}?`,
-      message: 'Nếu lượt đặt đã được xếp bàn, bàn sẽ được giải phóng ngay.',
+      message: res.preOrderItems?.length
+        ? 'Bàn đã xếp sẽ được giải phóng và đơn đặt món trước đi kèm cũng sẽ bị huỷ.'
+        : 'Nếu lượt đặt đã được xếp bàn, bàn sẽ được giải phóng ngay.',
       confirmText: 'Xác nhận huỷ',
       variant: 'danger',
     });

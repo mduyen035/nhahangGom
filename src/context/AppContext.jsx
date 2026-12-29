@@ -51,7 +51,7 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     const onStorage = (e) => {
-      if (e.key === 'gom_restaurant_compact_db_v4') {
+      if (e.key === 'gom_restaurant_compact_db_v5') {
         setDb(loadDatabase());
       }
     };

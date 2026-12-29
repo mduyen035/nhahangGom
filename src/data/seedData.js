@@ -219,6 +219,11 @@ export function buildSeedDatabase() {
       tableId: 't-a02',
       status: RESERVATION_STATUS.CONFIRMED,
       note: 'Gia đình 4 người, thích ngồi mát.',
+      preOrderItems: [
+        { menuItemId: 'm-01', name: 'Bánh xèo hàu phô mai', price: 145000, quantity: 1 },
+        { menuItemId: 'm-11', name: 'Canh chua cá bớp miền Trung', price: 135000, quantity: 1 },
+        { menuItemId: 'm-16', name: 'Trà thảo mộc Mót Hội An', price: 35000, quantity: 4 },
+      ],
       createdAt: new Date(Date.now() - 3 * 3600000).toISOString(),
     },
     {
@@ -249,6 +254,10 @@ export function buildSeedDatabase() {
       tableId: null,
       status: RESERVATION_STATUS.PENDING,
       note: 'Tiếp khách công ty, nhờ xếp bàn rộng.',
+      preOrderItems: [
+        { menuItemId: 'm-09', name: 'Sườn heo nướng mật ong thảo mộc', price: 165000, quantity: 2 },
+        { menuItemId: 'm-12', name: 'Lẩu hải sản Cù Lao Chàm', price: 295000, quantity: 1 },
+      ],
       createdAt: new Date(Date.now() - 45 * 60000).toISOString(),
     },
     {
@@ -298,12 +307,17 @@ export function buildSeedDatabase() {
     },
   ];
 
-  // Sample table-linked food orders
+  // Sample table-linked orders: 1 pre-order from confirmed booking + 1 staff dine-in order
   const orders = [
     {
       id: 'ord-001',
       orderCode: 'OM-001',
+      orderType: 'preorder',
       tableId: 't-a02',
+      reservationId: 'res-001',
+      bookingCode: 'GOM-01',
+      customerName: 'Nguyễn Văn Hùng',
+      arrivalTime: `${today} · 11:30`,
       customerNote: 'Ít cay cho bé ăn chung',
       createdAt: new Date(Date.now() - 35 * 60000).toISOString(),
       items: [
@@ -336,8 +350,9 @@ export function buildSeedDatabase() {
     {
       id: 'ord-002',
       orderCode: 'OM-002',
+      orderType: 'dine_in',
       tableId: 't-c01',
-      customerNote: '',
+      customerNote: 'Nhân viên order trực tiếp tại bàn',
       createdAt: new Date(Date.now() - 12 * 60000).toISOString(),
       items: [
         {

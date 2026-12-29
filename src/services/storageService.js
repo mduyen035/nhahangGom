@@ -3,7 +3,7 @@ import { ORDER_ITEM_STATUS, RESERVATION_STATUS } from '../data/constants.js';
 import { addMinutesToTime, generateBookingCode } from '../utils/dateUtils.js';
 import { validateTableForReservation } from './businessRules.js';
 
-const STORAGE_KEY = 'gom_restaurant_compact_db_v4';
+const STORAGE_KEY = 'gom_restaurant_compact_db_v5';
 
 export function loadDatabase() {
   try {
@@ -118,10 +118,12 @@ export function confirmReservationInDb(db, reservationId, tableId) {
       const newOrder = {
         id: `ord-${Date.now()}`,
         orderCode: `OM-${String(nextNum).padStart(3, '0')}`,
+        orderType: 'preorder',
         tableId,
         reservationId: target.id,
         bookingCode: target.bookingCode,
         customerName: target.customerName,
+        arrivalTime: `${target.date} · ${target.startTime}`,
         customerNote: target.note || '',
         createdAt: new Date().toISOString(),
         items: preItems.map((item, idx) => ({
@@ -157,6 +159,7 @@ export function cancelReservationInDb(db, reservationId) {
   const target = db.reservations.find((r) => r.id === reservationId);
   if (!target) return { ok: false, error: 'Không tìm thấy lượt đặt bàn.' };
 
+  // Giải phóng bàn và gỡ đơn đặt món trước gắn với lượt đặt bị hủy (nếu có)
   const nextDb = {
     ...db,
     reservations: db.reservations.map((r) =>
@@ -164,13 +167,14 @@ export function cancelReservationInDb(db, reservationId) {
         ? { ...r, tableId: null, status: RESERVATION_STATUS.CANCELLED }
         : r
     ),
+    orders: db.orders.filter((o) => o.reservationId !== target.id),
   };
   saveDatabase(nextDb);
   return { ok: true, db: nextDb };
 }
 
 /**
- * Tạo đơn gọi món gắn với một bàn hợp lệ (dùng khi nhân viên gọi thêm món tại bàn).
+ * Nhân viên tạo đơn gọi món trực tiếp tại bàn (bắt buộc gắn với một bàn hợp lệ).
  */
 export function createOrderInDb(db, { tableId, items, customerNote = '' }) {
   if (!tableId) {
@@ -192,6 +196,7 @@ export function createOrderInDb(db, { tableId, items, customerNote = '' }) {
   const newOrder = {
     id: `ord-${Date.now()}`,
     orderCode,
+    orderType: 'dine_in',
     tableId,
     customerNote: customerNote.trim(),
     createdAt: new Date().toISOString(),
