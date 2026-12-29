@@ -1,11 +1,18 @@
 import React, { useMemo, useState } from 'react';
-import { Search, CheckCircle2, XCircle, X, ChevronDown } from 'lucide-react';
+import {
+  Search,
+  CheckCircle2,
+  XCircle,
+  X,
+  ChevronDown,
+  UtensilsCrossed,
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { RESERVATION_STATUS, RESERVATION_STATUS_META } from '../../data/constants';
 import { evaluateTablesForBooking } from '../../services/businessRules';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { EmptyState } from '../../components/common/EmptyState';
-import { formatDateVN, timeToMinutes } from '../../utils/dateUtils';
+import { formatDateVN, formatVND, timeToMinutes } from '../../utils/dateUtils';
 
 const STATUS_OPTIONS = [
   { value: 'all', label: 'Tất cả trạng thái' },
@@ -15,14 +22,32 @@ const STATUS_OPTIONS = [
 ];
 
 export function ReservationsPage() {
-  const { db, confirmReservation, cancelReservation, askConfirm } = useApp();
+  const { db, confirmReservation, cancelReservation, notify } = useApp();
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const [dateFilter, setDateFilter] = useState('');
+
+  // Modal Xếp bàn & Xác nhận
   const [assignModalRes, setAssignModalRes] = useState(null);
   const [chosenTableId, setChosenTableId] = useState('');
+
+  // Modal Xem món đặt trước
+  const [dishesModalRes, setDishesModalRes] = useState(null);
+
+  // Modal Hủy bàn (bắt buộc nhập lý do huỷ bàn *)
+  const [cancelModalRes, setCancelModalRes] = useState(null);
+  const [cancelReason, setCancelReason] = useState('');
+
+  const tableMap = useMemo(
+    () => Object.fromEntries(db.tables.map((t) => [t.id, t])),
+    [db.tables]
+  );
+  const areaMap = useMemo(
+    () => Object.fromEntries(db.areas.map((a) => [a.id, a.name])),
+    [db.areas]
+  );
 
   const filtered = useMemo(() => {
     return db.reservations
@@ -73,16 +98,18 @@ export function ReservationsPage() {
     }
   };
 
-  const handleCancel = async (res) => {
-    const ok = await askConfirm({
-      title: `Huỷ đặt bàn ${res.bookingCode}?`,
-      message: res.preOrderItems?.length
-        ? 'Bàn đã xếp sẽ được giải phóng và đơn đặt món trước đi kèm cũng sẽ bị huỷ.'
-        : 'Nếu lượt đặt đã được xếp bàn, bàn sẽ được giải phóng ngay.',
-      confirmText: 'Xác nhận huỷ',
-      variant: 'danger',
-    });
-    if (ok) cancelReservation(res.id);
+  const handleSubmitCancel = (e) => {
+    e.preventDefault();
+    if (!cancelModalRes) return;
+    if (!cancelReason.trim()) {
+      notify('Vui lòng nhập lý do huỷ bàn.', 'error');
+      return;
+    }
+    const result = cancelReservation(cancelModalRes.id, cancelReason.trim());
+    if (result.ok) {
+      setCancelModalRes(null);
+      setCancelReason('');
+    }
   };
 
   const currentStatusLabel =
@@ -90,7 +117,7 @@ export function ReservationsPage() {
 
   return (
     <div className="space-y-5">
-      {/* Title with boxed count, no subtitle */}
+      {/* Title with boxed count */}
       <div className="flex items-center gap-3">
         <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#1B0D0E]">
           Quản lý đặt bàn
@@ -100,7 +127,7 @@ export function ReservationsPage() {
         </span>
       </div>
 
-      {/* Filters */}
+      {/* Tra cứu thông tin đặt bàn */}
       <div className="bg-[#FFFDF7] border border-[#E2D6C3] p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
         <div className="sm:col-span-2 relative">
           <Search className="w-4 h-4 text-[#493428]/50 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -108,7 +135,7 @@ export function ReservationsPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm mã đặt bàn, tên khách hàng, số điện thoại..."
+            placeholder="Tra cứu theo mã đặt bàn, tên khách hàng, số điện thoại..."
             className="w-full pl-9 pr-3 py-2 bg-[#F7F3EA] border border-[#D8CBB8]"
           />
         </div>
@@ -161,11 +188,11 @@ export function ReservationsPage() {
         </div>
       </div>
 
-      {/* Table with exact requested columns */}
+      {/* Table */}
       {filtered.length === 0 ? (
         <EmptyState
           title="Chưa có lượt đặt bàn nào khớp bộ lọc"
-          description="Thử xóa bộ lọc hoặc tạo đặt bàn mới từ giao diện khách hàng."
+          description="Thử xóa bộ lọc hoặc chờ khách đặt bàn mới."
         />
       ) : (
         <div className="bg-[#FFFDF7] border border-[#E2D6C3] overflow-x-auto">
@@ -183,65 +210,137 @@ export function ReservationsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EAE0CE]">
-              {filtered.map((r) => (
-                <tr key={r.id} className="hover:bg-[#F7F3EA]/60">
-                  <td className="py-3 px-3.5 font-bold text-[#5D161A] whitespace-nowrap">
-                    {r.bookingCode}
-                  </td>
-                  <td className="py-3 px-3.5 font-semibold text-[#1B0D0E] whitespace-nowrap">
-                    {r.customerName}
-                  </td>
-                  <td className="py-3 px-3.5 whitespace-nowrap text-[#493428]">
-                    {r.customerPhone}
-                  </td>
-                  <td className="py-3 px-3.5 whitespace-nowrap">
-                    <strong>{formatDateVN(r.date)}</strong> · {r.startTime}–{r.endTime}
-                  </td>
-                  <td className="py-3 px-3.5 text-center font-bold">{r.partySize}</td>
-                  <td className="py-3 px-3.5 max-w-[220px] text-[#493428]/85 space-y-1">
-                    {r.preOrderItems?.length > 0 && (
-                      <div className="inline-block px-2 py-0.5 bg-[#354D37]/15 text-[#354D37] font-semibold text-[10px]">
-                        Kèm {r.preOrderItems.reduce((s, i) => s + i.quantity, 0)} phần món
-                      </div>
-                    )}
-                    <p className="truncate">
-                      {r.note ||
-                        (r.preOrderItems?.length
-                          ? r.preOrderItems.map((i) => `${i.name} (×${i.quantity})`).join(', ')
-                          : '—')}
-                    </p>
-                  </td>
-                  <td className="py-3 px-3.5">
-                    <StatusBadge status={r.status} size="xs" />
-                  </td>
-                  <td className="py-3 px-3.5 text-right whitespace-nowrap space-x-1.5">
-                    {r.status !== RESERVATION_STATUS.CANCELLED && (
-                      <button
-                        onClick={() => openAssignModal(r)}
-                        className="px-2.5 py-1.5 bg-[#354D37] hover:bg-[#243B26] text-white font-semibold inline-flex items-center gap-1"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Xác nhận đặt bàn</span>
-                      </button>
-                    )}
-                    {r.status !== RESERVATION_STATUS.CANCELLED && (
-                      <button
-                        onClick={() => handleCancel(r)}
-                        className="px-2.5 py-1.5 border border-[#5D161A] text-[#5D161A] hover:bg-[#5D161A] hover:text-white font-semibold inline-flex items-center gap-1"
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        <span>Huỷ đặt bàn</span>
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {filtered.map((r) => {
+                const tableObj = r.tableId ? tableMap[r.tableId] : null;
+                const dishCount = (r.preOrderItems || []).reduce((s, i) => s + i.quantity, 0);
+
+                return (
+                  <tr key={r.id} className="hover:bg-[#F7F3EA]/60">
+                    <td className="py-3 px-3.5 font-bold text-[#5D161A] whitespace-nowrap">
+                      <div>{r.bookingCode}</div>
+                      {tableObj && (
+                        <div className="text-[10px] font-normal text-[#493428]/75">
+                          Bàn {tableObj.code} · {areaMap[tableObj.areaId]}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-3 px-3.5 font-semibold text-[#1B0D0E] whitespace-nowrap">
+                      {r.customerName}
+                    </td>
+                    <td className="py-3 px-3.5 whitespace-nowrap text-[#493428]">
+                      {r.customerPhone}
+                    </td>
+                    <td className="py-3 px-3.5 whitespace-nowrap">
+                      <strong>{formatDateVN(r.date)}</strong> · {r.startTime}–{r.endTime}
+                    </td>
+                    <td className="py-3 px-3.5 text-center font-bold">{r.partySize}</td>
+                    <td className="py-3 px-3.5 max-w-[230px] text-[#493428]/85 space-y-1">
+                      {dishCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setDishesModalRes(r)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#354D37]/15 hover:bg-[#354D37] hover:text-white text-[#354D37] font-semibold text-[10px] transition"
+                        >
+                          <UtensilsCrossed className="w-3 h-3" />
+                          <span>Xem {dishCount} món đặt trước</span>
+                        </button>
+                      )}
+                      {r.note && <p className="truncate">{r.note}</p>}
+                      {r.status === RESERVATION_STATUS.CANCELLED && r.cancelReason && (
+                        <p className="text-[11px] text-rose-700 font-medium">
+                          Lý do huỷ: {r.cancelReason}
+                        </p>
+                      )}
+                      {!r.note && dishCount === 0 && !r.cancelReason && <span>—</span>}
+                    </td>
+                    <td className="py-3 px-3.5">
+                      <StatusBadge status={r.status} size="xs" />
+                    </td>
+                    <td className="py-3 px-3.5 text-right whitespace-nowrap space-x-1.5">
+                      {r.status !== RESERVATION_STATUS.CANCELLED && (
+                        <button
+                          onClick={() => openAssignModal(r)}
+                          className="px-2.5 py-1.5 bg-[#354D37] hover:bg-[#243B26] text-white font-semibold inline-flex items-center gap-1"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Xác nhận đặt bàn</span>
+                        </button>
+                      )}
+                      {r.status !== RESERVATION_STATUS.CANCELLED && (
+                        <button
+                          onClick={() => {
+                            setCancelModalRes(r);
+                            setCancelReason('');
+                          }}
+                          className="px-2.5 py-1.5 border border-[#5D161A] text-[#5D161A] hover:bg-[#5D161A] hover:text-white font-semibold inline-flex items-center gap-1"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Huỷ đặt bàn</span>
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
 
-      {/* Assign Table Modal */}
+      {/* Modal Xem chi tiết món đặt trước */}
+      {dishesModalRes && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setDishesModalRes(null)}
+        >
+          <div
+            className="bg-[#FFFDF7] border border-[#D8CBB8] max-w-md w-full shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 bg-[#1B0D0E] text-[#FFFDF7] flex items-center justify-between">
+              <div>
+                <h2 className="font-serif text-lg font-bold">
+                  Món đặt trước · {dishesModalRes.bookingCode}
+                </h2>
+                <p className="text-xs text-[#D8B76E]">
+                  {dishesModalRes.customerName} · {dishesModalRes.startTime} ngày{' '}
+                  {formatDateVN(dishesModalRes.date)}
+                </p>
+              </div>
+              <button onClick={() => setDishesModalRes(null)} className="text-white/75 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-xs">
+              <ul className="divide-y divide-[#EAE0CE]">
+                {(dishesModalRes.preOrderItems || []).map((item) => (
+                  <li key={item.menuItemId} className="py-2 flex justify-between gap-2">
+                    <span className="font-semibold text-[#1B0D0E]">
+                      {item.name} × <strong className="text-[#5D161A]">{item.quantity}</strong>
+                    </span>
+                    <span className="font-bold text-[#5D161A]">
+                      {formatVND(item.price * item.quantity)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className="pt-3 border-t border-[#D8CBB8] flex justify-between text-sm font-bold">
+                <span>Tổng tiền dự kiến:</span>
+                <span className="text-[#5D161A]">
+                  {formatVND(
+                    (dishesModalRes.preOrderItems || []).reduce(
+                      (s, i) => s + i.price * i.quantity,
+                      0
+                    )
+                  )}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Xếp bàn & Xác nhận đặt bàn */}
       {assignModalRes && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
@@ -254,7 +353,7 @@ export function ReservationsPage() {
             <div className="px-5 py-4 bg-[#1B0D0E] text-[#FFFDF7] flex items-center justify-between">
               <div>
                 <h2 className="font-serif text-lg font-bold">
-                  Xác nhận & Xếp bàn cho {assignModalRes.bookingCode}
+                  Xếp bàn & Xác nhận · {assignModalRes.bookingCode}
                 </h2>
                 <p className="text-xs text-[#D8B76E]">
                   {assignModalRes.customerName} · {assignModalRes.partySize} khách ·{' '}
@@ -267,15 +366,10 @@ export function ReservationsPage() {
             </div>
 
             <div className="p-5 space-y-4">
-              <p className="text-xs text-[#493428]/80">
-                Chọn bàn phù hợp (hệ thống tự động khóa các bàn <strong>không đủ chỗ</strong> hoặc{' '}
-                <strong>bị trùng lịch</strong>).
-              </p>
-
               {assignModalRes.preOrderItems?.length > 0 && (
                 <div className="p-3 bg-[#F7F3EA] border border-[#D8CBB8] text-xs space-y-1">
                   <p className="font-bold text-[#354D37]">
-                    Khách có đính kèm {assignModalRes.preOrderItems.length} món (tự động chuyển sang Quản lý gọi món theo bàn):
+                    Món khách đặt trước ({assignModalRes.preOrderItems.length} món):
                   </p>
                   <p className="text-[#493428]">
                     {assignModalRes.preOrderItems.map((i) => `${i.name} × ${i.quantity}`).join(' · ')}
@@ -329,6 +423,70 @@ export function ReservationsPage() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Modal Huỷ đặt bàn (Bắt buộc nhập lý do huỷ bàn *) */}
+      {cancelModalRes && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setCancelModalRes(null)}
+        >
+          <form
+            onSubmit={handleSubmitCancel}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#FFFDF7] border border-[#D8CBB8] max-w-md w-full shadow-2xl overflow-hidden"
+          >
+            <div className="px-5 py-4 bg-[#5D161A] text-[#FFFDF7] flex items-center justify-between">
+              <div>
+                <h2 className="font-serif text-lg font-bold">
+                  Huỷ đặt bàn · {cancelModalRes.bookingCode}
+                </h2>
+                <p className="text-xs text-[#D8B76E]">
+                  {cancelModalRes.customerName} ({cancelModalRes.customerPhone})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCancelModalRes(null)}
+                className="text-white/75 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs">
+              <div>
+                <label className="block font-bold uppercase tracking-wider text-[#493428] mb-1.5">
+                  Lý do huỷ bàn <span className="text-rose-600">*</span>
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="Nhập lý do huỷ bàn (bắt buộc)..."
+                  className="w-full px-3 py-2 bg-[#F7F3EA] border border-[#D8CBB8] text-sm focus:outline-none focus:border-[#5D161A]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCancelModalRes(null)}
+                  className="px-4 py-2 border border-[#D8CBB8] font-semibold"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-[#5D161A] hover:bg-[#471013] text-white font-bold uppercase tracking-wider"
+                >
+                  Xác nhận huỷ bàn
+                </button>
+              </div>
+            </div>
+          </form>
         </div>
       )}
     </div>

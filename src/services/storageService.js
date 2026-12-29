@@ -1,9 +1,9 @@
 import { buildSeedDatabase } from '../data/seedData.js';
-import { ORDER_ITEM_STATUS, RESERVATION_STATUS } from '../data/constants.js';
+import { RESERVATION_STATUS, USER_ROLES } from '../data/constants.js';
 import { addMinutesToTime, generateBookingCode } from '../utils/dateUtils.js';
 import { validateTableForReservation } from './businessRules.js';
 
-const STORAGE_KEY = 'gom_restaurant_compact_db_v5';
+const STORAGE_KEY = 'gom_restaurant_compact_db_v6';
 
 export function loadDatabase() {
   try {
@@ -14,7 +14,7 @@ export function loadDatabase() {
       return seeded;
     }
     const parsed = JSON.parse(raw);
-    if (!parsed || parsed.version !== 2 || !Array.isArray(parsed.orders)) {
+    if (!parsed || parsed.version !== 6 || !Array.isArray(parsed.accounts)) {
       const seeded = buildSeedDatabase();
       saveDatabase(seeded);
       return seeded;
@@ -39,8 +39,7 @@ export function resetDatabase() {
 }
 
 /**
- * Khách hàng tạo lượt đặt bàn mới (mặc định Chờ xác nhận),
- * có thể đính kèm danh sách món chọn trước (preOrderItems - tùy chọn).
+ * Khách hàng đặt bàn (có thể đặt món trước kèm theo).
  */
 export function createReservationInDb(db, payload) {
   const durationMinutes = db.policy.defaultDurationMinutes || 90;
@@ -64,6 +63,7 @@ export function createReservationInDb(db, payload) {
     tableId: null,
     status: RESERVATION_STATUS.PENDING,
     note: (payload.note || '').trim(),
+    cancelReason: '',
     preOrderItems,
     createdAt: new Date().toISOString(),
   };
@@ -77,9 +77,70 @@ export function createReservationInDb(db, payload) {
 }
 
 /**
- * Nhân viên xếp bàn & xác nhận lượt đặt (kiểm tra đủ chỗ + không trùng lịch).
- * Quy tắc cốt lõi: Nếu lượt đặt có đính kèm món, tự động tạo/cập nhật Đơn gọi món
- * gắn chặt với bàn vừa xếp (tableId)!
+ * Khách hàng sửa thông tin đặt bàn (ngày, giờ, số khách, tên, SĐT, ghi chú, món đặt trước).
+ * Nếu đơn đã được xếp bàn mà giờ mới hoặc số khách mới không còn khớp bàn cũ,
+ * hệ thống sẽ chuyển về Chờ xác nhận và bỏ bàn cũ để nhân viên xếp lại.
+ */
+export function updateReservationInDb(db, reservationId, patch) {
+  const target = db.reservations.find((r) => r.id === reservationId);
+  if (!target) return { ok: false, error: 'Không tìm thấy lượt đặt bàn.' };
+  if (target.status === RESERVATION_STATUS.CANCELLED) {
+    return { ok: false, error: 'Không thể sửa lượt đặt bàn đã hủy.' };
+  }
+
+  const nextDate = patch.date ?? target.date;
+  const nextStart = patch.startTime ?? target.startTime;
+  const duration = target.durationMinutes || db.policy.defaultDurationMinutes || 90;
+  const nextEnd = addMinutesToTime(nextStart, duration);
+  const nextPartySize = Number(patch.partySize ?? target.partySize);
+
+  let nextTableId = target.tableId;
+  let nextStatus = target.status;
+
+  if (target.status === RESERVATION_STATUS.CONFIRMED && target.tableId) {
+    const stillValid = validateTableForReservation({
+      tableId: target.tableId,
+      date: nextDate,
+      startTime: nextStart,
+      durationMinutes: duration,
+      partySize: nextPartySize,
+      tables: db.tables,
+      reservations: db.reservations,
+      excludeReservationId: target.id,
+    });
+    if (!stillValid.ok) {
+      nextTableId = null;
+      nextStatus = RESERVATION_STATUS.PENDING;
+    }
+  }
+
+  const updated = {
+    ...target,
+    customerName: (patch.customerName ?? target.customerName).trim(),
+    customerPhone: (patch.customerPhone ?? target.customerPhone).replace(/\s+/g, ''),
+    date: nextDate,
+    startTime: nextStart,
+    endTime: nextEnd,
+    partySize: nextPartySize,
+    note: (patch.note ?? target.note).trim(),
+    preOrderItems:
+      patch.preOrderItems !== undefined
+        ? patch.preOrderItems.filter((i) => i.quantity > 0)
+        : target.preOrderItems,
+    tableId: nextTableId,
+    status: nextStatus,
+  };
+
+  const nextDb = {
+    ...db,
+    reservations: db.reservations.map((r) => (r.id === target.id ? updated : r)),
+  };
+  saveDatabase(nextDb);
+  return { ok: true, db: nextDb, reservation: updated };
+}
+
+/**
+ * Nhân viên xếp bàn & xác nhận đặt bàn (đủ chỗ & không trùng lịch).
  */
 export function confirmReservationInDb(db, reservationId, tableId) {
   const target = db.reservations.find((r) => r.id === reservationId);
@@ -103,42 +164,6 @@ export function confirmReservationInDb(db, reservationId, tableId) {
     return { ok: false, error: check.reason };
   }
 
-  let nextOrders = [...db.orders];
-  const preItems = target.preOrderItems || [];
-  if (preItems.length > 0) {
-    const existingOrderIdx = nextOrders.findIndex((o) => o.reservationId === target.id);
-    if (existingOrderIdx >= 0) {
-      // Nếu nhân viên đổi bàn cho lượt đặt đã có đơn món, cập nhật lại tableId của đơn
-      nextOrders[existingOrderIdx] = {
-        ...nextOrders[existingOrderIdx],
-        tableId,
-      };
-    } else {
-      const nextNum = nextOrders.length + 1;
-      const newOrder = {
-        id: `ord-${Date.now()}`,
-        orderCode: `OM-${String(nextNum).padStart(3, '0')}`,
-        orderType: 'preorder',
-        tableId,
-        reservationId: target.id,
-        bookingCode: target.bookingCode,
-        customerName: target.customerName,
-        arrivalTime: `${target.date} · ${target.startTime}`,
-        customerNote: target.note || '',
-        createdAt: new Date().toISOString(),
-        items: preItems.map((item, idx) => ({
-          id: `oi-${Date.now()}-${idx}`,
-          menuItemId: item.menuItemId,
-          name: item.name,
-          price: item.price,
-          quantity: item.quantity,
-          status: ORDER_ITEM_STATUS.PENDING,
-        })),
-      };
-      nextOrders = [newOrder, ...nextOrders];
-    }
-  }
-
   const nextDb = {
     ...db,
     reservations: db.reservations.map((r) =>
@@ -146,103 +171,41 @@ export function confirmReservationInDb(db, reservationId, tableId) {
         ? { ...r, tableId, status: RESERVATION_STATUS.CONFIRMED }
         : r
     ),
-    orders: nextOrders,
   };
   saveDatabase(nextDb);
   return { ok: true, db: nextDb };
 }
 
 /**
- * Nhân viên hủy lượt đặt bàn và giải phóng bàn.
+ * Hủy lượt đặt bàn (khách nhập ghi chú, nhân viên bắt buộc nhập lý do hủy) và giải phóng bàn.
  */
-export function cancelReservationInDb(db, reservationId) {
+export function cancelReservationInDb(db, reservationId, cancelReason = '') {
   const target = db.reservations.find((r) => r.id === reservationId);
   if (!target) return { ok: false, error: 'Không tìm thấy lượt đặt bàn.' };
 
-  // Giải phóng bàn và gỡ đơn đặt món trước gắn với lượt đặt bị hủy (nếu có)
   const nextDb = {
     ...db,
     reservations: db.reservations.map((r) =>
       r.id === target.id
-        ? { ...r, tableId: null, status: RESERVATION_STATUS.CANCELLED }
+        ? {
+            ...r,
+            tableId: null,
+            status: RESERVATION_STATUS.CANCELLED,
+            cancelReason: (cancelReason || '').trim(),
+          }
         : r
     ),
-    orders: db.orders.filter((o) => o.reservationId !== target.id),
   };
   saveDatabase(nextDb);
   return { ok: true, db: nextDb };
 }
 
 /**
- * Nhân viên tạo đơn gọi món trực tiếp tại bàn (bắt buộc gắn với một bàn hợp lệ).
- */
-export function createOrderInDb(db, { tableId, items, customerNote = '' }) {
-  if (!tableId) {
-    return { ok: false, error: 'Đơn gọi món bắt buộc phải gắn với một bàn.' };
-  }
-  const table = db.tables.find((t) => t.id === tableId);
-  if (!table) {
-    return { ok: false, error: 'Bàn được chọn không tồn tại.' };
-  }
-  if (table.isLocked) {
-    return { ok: false, error: `Bàn ${table.code} đang tạm khóa, không thể gọi món.` };
-  }
-  if (!Array.isArray(items) || items.length === 0) {
-    return { ok: false, error: 'Vui lòng chọn ít nhất một món ăn.' };
-  }
-
-  const nextNum = db.orders.length + 1;
-  const orderCode = `OM-${String(nextNum).padStart(3, '0')}`;
-  const newOrder = {
-    id: `ord-${Date.now()}`,
-    orderCode,
-    orderType: 'dine_in',
-    tableId,
-    customerNote: customerNote.trim(),
-    createdAt: new Date().toISOString(),
-    items: items.map((item, idx) => ({
-      id: `oi-${Date.now()}-${idx}`,
-      menuItemId: item.menuItemId,
-      name: item.name,
-      price: item.price,
-      quantity: item.quantity,
-      status: ORDER_ITEM_STATUS.PENDING,
-    })),
-  };
-
-  const nextDb = {
-    ...db,
-    orders: [newOrder, ...db.orders],
-  };
-  saveDatabase(nextDb);
-  return { ok: true, db: nextDb, order: newOrder };
-}
-
-/**
- * Nhân viên cập nhật trạng thái từng món ("Đang chuẩn bị", "Đã phục vụ",...).
- */
-export function updateOrderItemStatusInDb(db, orderId, itemId, nextStatus) {
-  const nextDb = {
-    ...db,
-    orders: db.orders.map((ord) => {
-      if (ord.id !== orderId) return ord;
-      return {
-        ...ord,
-        items: ord.items.map((it) =>
-          it.id === itemId ? { ...it, status: nextStatus } : it
-        ),
-      };
-    }),
-  };
-  saveDatabase(nextDb);
-  return { ok: true, db: nextDb };
-}
-
-/**
- * Nhân viên thêm / sửa thông tin bàn.
+ * Admin: Thêm / sửa thông tin bàn (Tầng 1, Tầng 2, Tầng 3).
  */
 export function saveTableInDb(db, tableData) {
   const code = tableData.code.trim().toUpperCase();
+  if (!code) return { ok: false, error: 'Mã bàn không được để trống.' };
   const duplicate = db.tables.some(
     (t) => t.code.toUpperCase() === code && t.id !== tableData.id
   );
@@ -274,7 +237,7 @@ export function saveTableInDb(db, tableData) {
 }
 
 /**
- * Nhân viên thêm / sửa món ăn và giá món.
+ * Admin: Thêm / sửa món ăn và giá món.
  */
 export function saveMenuItemInDb(db, itemData) {
   const name = itemData.name.trim();
@@ -304,6 +267,85 @@ export function saveMenuItemInDb(db, itemData) {
       ];
 
   const nextDb = { ...db, menuItems: nextItems };
+  saveDatabase(nextDb);
+  return { ok: true, db: nextDb };
+}
+
+/**
+ * Admin: Xóa món ăn khỏi thực đơn.
+ */
+export function deleteMenuItemInDb(db, menuItemId) {
+  const nextDb = {
+    ...db,
+    menuItems: db.menuItems.filter((m) => m.id !== menuItemId),
+  };
+  saveDatabase(nextDb);
+  return { ok: true, db: nextDb };
+}
+
+/**
+ * Admin: Thêm / sửa tài khoản nhân viên.
+ */
+export function saveStaffAccountInDb(db, accData) {
+  const username = accData.username.trim().toLowerCase();
+  const name = accData.name.trim();
+  const password = (accData.password || '').trim();
+  if (!username || !name || !password) {
+    return { ok: false, error: 'Vui lòng nhập đầy đủ họ tên, tên đăng nhập và mật khẩu.' };
+  }
+  const duplicate = db.accounts.some(
+    (a) => a.username.toLowerCase() === username && a.id !== accData.id
+  );
+  if (duplicate) {
+    return { ok: false, error: `Tên đăng nhập "${username}" đã tồn tại.` };
+  }
+
+  const exists = db.accounts.some((a) => a.id === accData.id);
+  const nextAccounts = exists
+    ? db.accounts.map((a) =>
+        a.id === accData.id
+          ? {
+              ...a,
+              username,
+              name,
+              password,
+              phone: (accData.phone || '').trim(),
+              isActive: accData.isActive !== false,
+            }
+          : a
+      )
+    : [
+        ...db.accounts,
+        {
+          id: `acc-${Date.now()}`,
+          username,
+          password,
+          name,
+          phone: (accData.phone || '').trim(),
+          role: USER_ROLES.STAFF,
+          roleLabel: 'Nhân viên',
+          isActive: accData.isActive !== false,
+        },
+      ];
+
+  const nextDb = { ...db, accounts: nextAccounts };
+  saveDatabase(nextDb);
+  return { ok: true, db: nextDb };
+}
+
+/**
+ * Admin: Xóa tài khoản nhân viên (không cho phép xóa tài khoản Admin gốc).
+ */
+export function deleteStaffAccountInDb(db, accountId) {
+  const target = db.accounts.find((a) => a.id === accountId);
+  if (!target) return { ok: false, error: 'Không tìm thấy tài khoản.' };
+  if (target.role === USER_ROLES.ADMIN) {
+    return { ok: false, error: 'Không thể xóa tài khoản Quản trị viên.' };
+  }
+  const nextDb = {
+    ...db,
+    accounts: db.accounts.filter((a) => a.id !== accountId),
+  };
   saveDatabase(nextDb);
   return { ok: true, db: nextDb };
 }

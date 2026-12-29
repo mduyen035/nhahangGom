@@ -3,7 +3,8 @@ import { Navigate, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   ClipboardList,
   UtensilsCrossed,
-  Settings2,
+  Grid2X2,
+  Users,
   RotateCcw,
   Menu,
   X,
@@ -11,10 +12,10 @@ import {
 } from 'lucide-react';
 import { GomLogo } from '../common/GomLogo';
 import { useApp } from '../../context/AppContext';
-import { ORDER_ITEM_STATUS, RESERVATION_STATUS, USER_ROLES } from '../../data/constants';
+import { RESERVATION_STATUS, USER_ROLES } from '../../data/constants';
 
 export function AdminLayout() {
-  const { db, authUser, logoutStaff, setRole, handleResetSeedData } = useApp();
+  const { db, authUser, logoutStaff, handleResetSeedData } = useApp();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -23,27 +24,27 @@ export function AdminLayout() {
     [db.reservations]
   );
 
-  const activeOrderItems = useMemo(
-    () =>
-      db.orders.reduce(
-        (sum, o) => sum + o.items.filter((i) => i.status !== ORDER_ITEM_STATUS.SERVED).length,
-        0
-      ),
-    [db.orders]
-  );
-
-  // Bảo vệ trang admin: bắt buộc đăng nhập Admin hoặc Nhân viên
+  // Bắt buộc đăng nhập Admin hoặc Nhân viên
   if (!authUser) {
     return <Navigate to="/login" replace />;
   }
 
-  const isAdmin = authUser?.username === 'admin' && authUser?.role === USER_ROLES.ADMIN;
+  const isAdmin = authUser?.role === USER_ROLES.ADMIN;
 
   const navItems = [
-    { to: '/admin', label: 'Quản lý đặt bàn', icon: ClipboardList, end: true, badge: pendingBookings },
-    { to: '/admin/goi-mon', label: 'Quản lý gọi món', icon: UtensilsCrossed, badge: activeOrderItems },
+    {
+      to: '/admin',
+      label: 'Quản lý đặt bàn',
+      icon: ClipboardList,
+      end: true,
+      badge: pendingBookings,
+    },
     ...(isAdmin
-      ? [{ to: '/admin/ban-thuc-don', label: 'Quản lý bàn & Menu', icon: Settings2 }]
+      ? [
+          { to: '/admin/thuc-don', label: 'Quản lý thực đơn', icon: UtensilsCrossed },
+          { to: '/admin/ban', label: 'Quản lý bàn', icon: Grid2X2 },
+          { to: '/admin/nhan-vien', label: 'Quản lý nhân viên', icon: Users },
+        ]
       : []),
   ];
 
@@ -69,7 +70,7 @@ export function AdminLayout() {
         <div className="h-16 px-5 flex items-center justify-between border-b border-white/10">
           <GomLogo light compact showSubtitle={false} />
           <span className="text-[10px] uppercase tracking-widest px-2 py-0.5 bg-[#5D161A] text-[#D8B76E] font-semibold">
-            {authUser.roleLabel}
+            {isAdmin ? 'Admin' : 'Nhân viên'}
           </span>
           <button onClick={() => setSidebarOpen(false)} className="lg:hidden text-white/70">
             <X className="w-5 h-5" />
@@ -130,7 +131,6 @@ export function AdminLayout() {
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Topbar with Official GÔM Logo | NHÀ HÀNG ẨM THỰC ĐẶC SẢN MIỀN TRUNG */}
         <header className="sticky top-0 z-30 h-16 bg-[#F7F3EA] border-b border-[#E2D6C3] px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <button

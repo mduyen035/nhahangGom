@@ -1,30 +1,28 @@
 import {
   DEFAULT_BOOKING_POLICY,
   MEDIA_IMAGES,
-  ORDER_ITEM_STATUS,
   RESERVATION_STATUS,
+  USER_ROLES,
 } from './constants.js';
 import { addMinutesToTime, getRelativeDateISO } from '../utils/dateUtils.js';
 
 export const SEED_AREAS = [
-  { id: 'area-a', code: 'A', name: 'Trong nhà', isActive: true },
-  { id: 'area-b', code: 'B', name: 'Sân vườn', isActive: true },
-  { id: 'area-c', code: 'C', name: 'Gần cửa sổ', isActive: true },
-  { id: 'area-d', code: 'D', name: 'Phòng riêng', isActive: true },
+  { id: 'tang-1', code: 'T1', name: 'Tầng 1', isActive: true },
+  { id: 'tang-2', code: 'T2', name: 'Tầng 2', isActive: true },
+  { id: 'tang-3', code: 'T3', name: 'Tầng 3', isActive: true },
 ];
 
 export const SEED_TABLES = [
-  { id: 't-a01', code: 'A01', areaId: 'area-a', capacity: 2, isLocked: false },
-  { id: 't-a02', code: 'A02', areaId: 'area-a', capacity: 4, isLocked: false },
-  { id: 't-a03', code: 'A03', areaId: 'area-a', capacity: 4, isLocked: false },
-  { id: 't-a04', code: 'A04', areaId: 'area-a', capacity: 6, isLocked: false },
-  { id: 't-b01', code: 'B01', areaId: 'area-b', capacity: 4, isLocked: false },
-  { id: 't-b02', code: 'B02', areaId: 'area-b', capacity: 4, isLocked: false },
-  { id: 't-b03', code: 'B03', areaId: 'area-b', capacity: 6, isLocked: false },
-  { id: 't-c01', code: 'C01', areaId: 'area-c', capacity: 2, isLocked: false },
-  { id: 't-c02', code: 'C02', areaId: 'area-c', capacity: 4, isLocked: false },
-  { id: 't-d01', code: 'D01', areaId: 'area-d', capacity: 8, isLocked: false },
-  { id: 't-d02', code: 'D02', areaId: 'area-d', capacity: 10, isLocked: false },
+  { id: 't-101', code: 'T1-01', areaId: 'tang-1', capacity: 2, isLocked: false },
+  { id: 't-102', code: 'T1-02', areaId: 'tang-1', capacity: 4, isLocked: false },
+  { id: 't-103', code: 'T1-03', areaId: 'tang-1', capacity: 4, isLocked: false },
+  { id: 't-104', code: 'T1-04', areaId: 'tang-1', capacity: 6, isLocked: false },
+  { id: 't-201', code: 'T2-01', areaId: 'tang-2', capacity: 4, isLocked: false },
+  { id: 't-202', code: 'T2-02', areaId: 'tang-2', capacity: 4, isLocked: false },
+  { id: 't-203', code: 'T2-03', areaId: 'tang-2', capacity: 6, isLocked: false },
+  { id: 't-204', code: 'T2-04', areaId: 'tang-2', capacity: 8, isLocked: false },
+  { id: 't-301', code: 'T3-01', areaId: 'tang-3', capacity: 6, isLocked: false },
+  { id: 't-302', code: 'T3-02', areaId: 'tang-3', capacity: 10, isLocked: false },
 ];
 
 export const SEED_MENU_CATEGORIES = [
@@ -200,6 +198,39 @@ export const SEED_MENU_ITEMS = [
   },
 ];
 
+export const SEED_ACCOUNTS = [
+  {
+    id: 'acc-admin',
+    username: 'admin',
+    password: '123',
+    name: 'Quản trị viên GÔM',
+    phone: '0905 689 025',
+    role: USER_ROLES.ADMIN,
+    roleLabel: 'Admin',
+    isActive: true,
+  },
+  {
+    id: 'acc-nv1',
+    username: 'nhanvien',
+    password: '123',
+    name: 'Trần Thị Mai Anh',
+    phone: '0905 112 001',
+    role: USER_ROLES.STAFF,
+    roleLabel: 'Nhân viên',
+    isActive: true,
+  },
+  {
+    id: 'acc-nv2',
+    username: 'lehoangphuc',
+    password: '123',
+    name: 'Lê Hoàng Phúc',
+    phone: '0905 112 002',
+    role: USER_ROLES.STAFF,
+    roleLabel: 'Nhân viên',
+    isActive: true,
+  },
+];
+
 export function buildSeedDatabase() {
   const today = getRelativeDateISO(0);
   const tomorrow = getRelativeDateISO(1);
@@ -216,9 +247,10 @@ export function buildSeedDatabase() {
       endTime: addMinutesToTime('11:30', duration),
       durationMinutes: duration,
       partySize: 4,
-      tableId: 't-a02',
+      tableId: 't-102',
       status: RESERVATION_STATUS.CONFIRMED,
-      note: 'Gia đình 4 người, thích ngồi mát.',
+      note: 'Gia đình 4 người, ngồi Tầng 1.',
+      cancelReason: '',
       preOrderItems: [
         { menuItemId: 'm-01', name: 'Bánh xèo hàu phô mai', price: 145000, quantity: 1 },
         { menuItemId: 'm-11', name: 'Canh chua cá bớp miền Trung', price: 135000, quantity: 1 },
@@ -236,9 +268,11 @@ export function buildSeedDatabase() {
       endTime: addMinutesToTime('12:00', duration),
       durationMinutes: duration,
       partySize: 2,
-      tableId: 't-c01',
+      tableId: 't-101',
       status: RESERVATION_STATUS.CONFIRMED,
-      note: 'Bàn gần cửa sổ.',
+      note: 'Bàn yên tĩnh.',
+      cancelReason: '',
+      preOrderItems: [],
       createdAt: new Date(Date.now() - 2 * 3600000).toISOString(),
     },
     {
@@ -253,7 +287,8 @@ export function buildSeedDatabase() {
       partySize: 6,
       tableId: null,
       status: RESERVATION_STATUS.PENDING,
-      note: 'Tiếp khách công ty, nhờ xếp bàn rộng.',
+      note: 'Tiếp khách công ty, nhờ xếp bàn Tầng 2 hoặc Tầng 3.',
+      cancelReason: '',
       preOrderItems: [
         { menuItemId: 'm-09', name: 'Sườn heo nướng mật ong thảo mộc', price: 165000, quantity: 2 },
         { menuItemId: 'm-12', name: 'Lẩu hải sản Cù Lao Chàm', price: 295000, quantity: 1 },
@@ -270,9 +305,14 @@ export function buildSeedDatabase() {
       endTime: addMinutesToTime('18:30', duration),
       durationMinutes: duration,
       partySize: 4,
-      tableId: 't-b01',
+      tableId: 't-201',
       status: RESERVATION_STATUS.CONFIRMED,
-      note: 'Sinh nhật bạn, ngồi sân vườn.',
+      note: 'Sinh nhật bạn.',
+      cancelReason: '',
+      preOrderItems: [
+        { menuItemId: 'm-04', name: 'Bánh xèo hải sản tôm thịt', price: 125000, quantity: 2 },
+        { menuItemId: 'm-15', name: 'Chè hạt sen dừa nước Cẩm Thanh', price: 39000, quantity: 4 },
+      ],
       createdAt: new Date(Date.now() - 90 * 60000).toISOString(),
     },
     {
@@ -288,6 +328,8 @@ export function buildSeedDatabase() {
       tableId: null,
       status: RESERVATION_STATUS.PENDING,
       note: 'Cần 1 ghế trẻ em.',
+      cancelReason: '',
+      preOrderItems: [],
       createdAt: new Date(Date.now() - 20 * 60000).toISOString(),
     },
     {
@@ -300,89 +342,26 @@ export function buildSeedDatabase() {
       endTime: addMinutesToTime('19:00', duration),
       durationMinutes: duration,
       partySize: 8,
-      tableId: 't-d01',
+      tableId: 't-302',
       status: RESERVATION_STATUS.CONFIRMED,
-      note: 'Họp mặt gia đình phòng riêng.',
+      note: 'Họp mặt gia đình Tầng 3.',
+      cancelReason: '',
+      preOrderItems: [
+        { menuItemId: 'm-05', name: 'Gỏi xoài hải sản dừa nước Cẩm Thanh', price: 139000, quantity: 2 },
+        { menuItemId: 'm-12', name: 'Lẩu hải sản Cù Lao Chàm', price: 295000, quantity: 2 },
+      ],
       createdAt: new Date(Date.now() - 50 * 60000).toISOString(),
     },
   ];
 
-  // Sample table-linked orders: 1 pre-order from confirmed booking + 1 staff dine-in order
-  const orders = [
-    {
-      id: 'ord-001',
-      orderCode: 'OM-001',
-      orderType: 'preorder',
-      tableId: 't-a02',
-      reservationId: 'res-001',
-      bookingCode: 'GOM-01',
-      customerName: 'Nguyễn Văn Hùng',
-      arrivalTime: `${today} · 11:30`,
-      customerNote: 'Ít cay cho bé ăn chung',
-      createdAt: new Date(Date.now() - 35 * 60000).toISOString(),
-      items: [
-        {
-          id: 'oi-1',
-          menuItemId: 'm-01',
-          name: 'Bánh xèo hàu phô mai',
-          price: 145000,
-          quantity: 1,
-          status: ORDER_ITEM_STATUS.SERVED,
-        },
-        {
-          id: 'oi-2',
-          menuItemId: 'm-11',
-          name: 'Canh chua cá bớp miền Trung',
-          price: 135000,
-          quantity: 1,
-          status: ORDER_ITEM_STATUS.PREPARING,
-        },
-        {
-          id: 'oi-3',
-          menuItemId: 'm-16',
-          name: 'Trà thảo mộc Mót Hội An',
-          price: 35000,
-          quantity: 4,
-          status: ORDER_ITEM_STATUS.SERVED,
-        },
-      ],
-    },
-    {
-      id: 'ord-002',
-      orderCode: 'OM-002',
-      orderType: 'dine_in',
-      tableId: 't-c01',
-      customerNote: 'Nhân viên order trực tiếp tại bàn',
-      createdAt: new Date(Date.now() - 12 * 60000).toISOString(),
-      items: [
-        {
-          id: 'oi-4',
-          menuItemId: 'm-02',
-          name: 'Cao lầu Hội An truyền thống',
-          price: 75000,
-          quantity: 1,
-          status: ORDER_ITEM_STATUS.PREPARING,
-        },
-        {
-          id: 'oi-5',
-          menuItemId: 'm-03',
-          name: 'Mì Quảng Phú Chiêm tôm thịt trứng',
-          price: 75000,
-          quantity: 1,
-          status: ORDER_ITEM_STATUS.PENDING,
-        },
-      ],
-    },
-  ];
-
   return {
-    version: 2,
+    version: 6,
     policy: { ...DEFAULT_BOOKING_POLICY },
     areas: SEED_AREAS,
     tables: SEED_TABLES,
     menuCategories: SEED_MENU_CATEGORIES,
     menuItems: SEED_MENU_ITEMS,
+    accounts: SEED_ACCOUNTS,
     reservations,
-    orders,
   };
 }

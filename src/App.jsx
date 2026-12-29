@@ -12,8 +12,9 @@ import { BookingPage } from './pages/customer/BookingPage';
 import { LoginPage } from './pages/admin/LoginPage';
 import { AdminLayout } from './components/admin/AdminLayout';
 import { ReservationsPage } from './pages/admin/ReservationsPage';
-import { OrdersPage } from './pages/admin/OrdersPage';
-import { TablesMenuPage } from './pages/admin/TablesMenuPage';
+import { MenuManagePage } from './pages/admin/MenuManagePage';
+import { TablesManagePage } from './pages/admin/TablesManagePage';
+import { StaffManagePage } from './pages/admin/StaffManagePage';
 
 export default function App() {
   return (
@@ -27,14 +28,15 @@ export default function App() {
             <Route path="/dat-ban" element={<BookingPage />} />
           </Route>
 
-          {/* Đăng nhập dành riêng cho Admin & Nhân viên */}
+          {/* Đăng nhập dành cho Admin & Nhân viên */}
           <Route path="/login" element={<LoginPage />} />
 
-          {/* Giao diện Quản trị (yêu cầu đăng nhập) */}
+          {/* Giao diện Quản trị */}
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<ReservationsPage />} />
-            <Route path="goi-mon" element={<OrdersPage />} />
-            <Route path="ban-thuc-don" element={<TablesMenuPage />} />
+            <Route path="thuc-don" element={<MenuManagePage />} />
+            <Route path="ban" element={<TablesManagePage />} />
+            <Route path="nhan-vien" element={<StaffManagePage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

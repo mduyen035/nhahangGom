@@ -14,8 +14,11 @@ import {
   ChevronUp,
   Search,
   X,
+  Edit3,
+  XCircle,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { RESERVATION_STATUS } from '../../data/constants';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { evaluateTablesForBooking } from '../../services/businessRules';
 import {
@@ -36,6 +39,8 @@ export function BookingPage() {
     removePreOrderDish,
     clearPreOrderDraft,
     createReservation,
+    updateReservation,
+    cancelReservation,
     notify,
   } = useApp();
 
@@ -51,11 +56,14 @@ export function BookingPage() {
   const [menuPickerCat, setMenuPickerCat] = useState('all');
   const [created, setCreated] = useState(null);
 
-  // Pop-up tra cứu bàn đã đặt
+  // Pop-up tra cứu bàn đã đặt + sửa thông tin + hủy bàn (nhập ghi chú)
   const [lookupOpen, setLookupOpen] = useState(false);
   const [lookupName, setLookupName] = useState('');
   const [lookupPhone, setLookupPhone] = useState('');
   const [lookupSearched, setLookupSearched] = useState(false);
+  const [editingRes, setEditingRes] = useState(null);
+  const [cancellingResId, setCancellingResId] = useState(null);
+  const [cancelNote, setCancelNote] = useState('');
 
   const lookupResults = useMemo(() => {
     if (!lookupSearched) return [];
@@ -75,6 +83,37 @@ export function BookingPage() {
       return;
     }
     setLookupSearched(true);
+    setEditingRes(null);
+    setCancellingResId(null);
+  };
+
+  const handleSaveEditReservation = (e) => {
+    e.preventDefault();
+    if (!editingRes) return;
+    if (isPastDateTime(editingRes.date, editingRes.startTime)) {
+      notify('Không thể chọn thời gian trong quá khứ.', 'error');
+      return;
+    }
+    const res = updateReservation(editingRes.id, {
+      customerName: editingRes.customerName,
+      customerPhone: editingRes.customerPhone,
+      date: editingRes.date,
+      startTime: editingRes.startTime,
+      partySize: Number(editingRes.partySize),
+      note: editingRes.note,
+      preOrderItems: editingRes.preOrderItems || [],
+    });
+    if (res.ok) {
+      setLookupName(editingRes.customerName);
+      setLookupPhone(editingRes.customerPhone);
+      setEditingRes(null);
+    }
+  };
+
+  const handleConfirmCustomerCancel = (resId) => {
+    cancelReservation(resId, cancelNote.trim() || 'Khách hàng chủ động hủy bàn');
+    setCancellingResId(null);
+    setCancelNote('');
   };
 
   const timeSlots = generateTimeSlots(
@@ -623,10 +662,17 @@ export function BookingPage() {
                       const tableObj = res.tableId
                         ? db.tables.find((t) => t.id === res.tableId)
                         : null;
+                      const areaObj = tableObj
+                        ? db.areas.find((a) => a.id === tableObj.areaId)
+                        : null;
+                      const canEditOrCancel = res.status !== RESERVATION_STATUS.CANCELLED;
+                      const isEditing = editingRes?.id === res.id;
+                      const isCancelling = cancellingResId === res.id;
+
                       return (
                         <div
                           key={res.id}
-                          className="p-4 bg-[#F7F3EA] border border-[#D8CBB8] space-y-1.5 text-xs"
+                          className="p-4 bg-[#F7F3EA] border border-[#D8CBB8] space-y-2 text-xs"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-serif text-base font-bold text-[#5D161A]">
@@ -634,21 +680,229 @@ export function BookingPage() {
                             </span>
                             <StatusBadge status={res.status} size="xs" />
                           </div>
-                          <p>
-                            <strong>Khách hàng:</strong> {res.customerName} ({res.customerPhone})
-                          </p>
-                          <p>
-                            <strong>Thời gian:</strong> {res.startTime} – {res.endTime}, ngày{' '}
-                            {formatDateVN(res.date)}
-                          </p>
-                          <p>
-                            <strong>Số lượng:</strong> {res.partySize} khách
-                            {tableObj ? ` · Bàn ${tableObj.code}` : ''}
-                          </p>
-                          {res.note && (
-                            <p>
-                              <strong>Ghi chú:</strong> {res.note}
-                            </p>
+
+                          {!isEditing ? (
+                            <>
+                              <p>
+                                <strong>Khách hàng:</strong> {res.customerName} ({res.customerPhone})
+                              </p>
+                              <p>
+                                <strong>Thời gian:</strong> {res.startTime} – {res.endTime}, ngày{' '}
+                                {formatDateVN(res.date)}
+                              </p>
+                              <p>
+                                <strong>Số lượng:</strong> {res.partySize} khách
+                                {tableObj
+                                  ? ` · Bàn ${tableObj.code} (${areaObj?.name || ''})`
+                                  : ''}
+                              </p>
+                              {res.note && (
+                                <p>
+                                  <strong>Ghi chú:</strong> {res.note}
+                                </p>
+                              )}
+                              {res.preOrderItems?.length > 0 && (
+                                <div className="p-2.5 bg-white border border-[#EAE0CE] space-y-1">
+                                  <p className="font-bold text-[#354D37]">
+                                    Món đặt trước ({res.preOrderItems.length} món):
+                                  </p>
+                                  {res.preOrderItems.map((it) => (
+                                    <div key={it.menuItemId} className="flex justify-between">
+                                      <span>
+                                        {it.name} × <strong>{it.quantity}</strong>
+                                      </span>
+                                      <span className="font-semibold text-[#5D161A]">
+                                        {formatVND(it.price * it.quantity)}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                              {res.status === RESERVATION_STATUS.CANCELLED && res.cancelReason && (
+                                <p className="text-rose-700">
+                                  <strong>Lý do / Ghi chú hủy:</strong> {res.cancelReason}
+                                </p>
+                              )}
+
+                              {canEditOrCancel && !isCancelling && (
+                                <div className="pt-2 flex flex-wrap gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingRes({
+                                        ...res,
+                                        preOrderItems: [...(res.preOrderItems || [])],
+                                      });
+                                      setCancellingResId(null);
+                                    }}
+                                    className="px-3 py-1.5 bg-[#493428] hover:bg-[#29231D] text-white font-semibold inline-flex items-center gap-1"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                    <span>Sửa thông tin đặt bàn</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCancellingResId(res.id);
+                                      setCancelNote('');
+                                    }}
+                                    className="px-3 py-1.5 border border-[#5D161A] text-[#5D161A] hover:bg-[#5D161A] hover:text-white font-semibold inline-flex items-center gap-1"
+                                  >
+                                    <XCircle className="w-3.5 h-3.5" />
+                                    <span>Hủy bàn</span>
+                                  </button>
+                                </div>
+                              )}
+
+                              {/* Form Hủy bàn (cho nhập ghi chú) */}
+                              {isCancelling && (
+                                <div className="mt-2 p-3 bg-white border border-rose-300 space-y-2">
+                                  <label className="block font-bold text-rose-800">
+                                    Ghi chú hủy bàn (tùy chọn):
+                                  </label>
+                                  <textarea
+                                    rows={2}
+                                    value={cancelNote}
+                                    onChange={(e) => setCancelNote(e.target.value)}
+                                    placeholder="Nhập ghi chú / lý do hủy bàn..."
+                                    className="w-full px-2.5 py-1.5 bg-[#F7F3EA] border border-[#D8CBB8]"
+                                  />
+                                  <div className="flex gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleConfirmCustomerCancel(res.id)}
+                                      className="px-3 py-1.5 bg-[#5D161A] text-white font-bold"
+                                    >
+                                      Xác nhận hủy bàn
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setCancellingResId(null)}
+                                      className="px-3 py-1.5 border border-[#D8CBB8] font-semibold"
+                                    >
+                                      Đóng
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            /* Form Sửa thông tin đặt bàn */
+                            <form
+                              onSubmit={handleSaveEditReservation}
+                              className="p-3 bg-white border border-[#D8CBB8] space-y-2.5"
+                            >
+                              <p className="font-bold text-[#5D161A]">Sửa thông tin đặt bàn</p>
+                              <div className="grid grid-cols-2 gap-2">
+                                <div>
+                                  <label className="block text-[11px] font-semibold mb-0.5">
+                                    Họ tên *
+                                  </label>
+                                  <input
+                                    required
+                                    value={editingRes.customerName}
+                                    onChange={(e) =>
+                                      setEditingRes({ ...editingRes, customerName: e.target.value })
+                                    }
+                                    className="w-full px-2.5 py-1.5 bg-[#F7F3EA] border border-[#D8CBB8]"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-semibold mb-0.5">
+                                    Số điện thoại *
+                                  </label>
+                                  <input
+                                    required
+                                    value={editingRes.customerPhone}
+                                    onChange={(e) =>
+                                      setEditingRes({ ...editingRes, customerPhone: e.target.value })
+                                    }
+                                    className="w-full px-2.5 py-1.5 bg-[#F7F3EA] border border-[#D8CBB8]"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-semibold mb-0.5">
+                                    Ngày đến *
+                                  </label>
+                                  <input
+                                    type="date"
+                                    min={getRelativeDateISO(0)}
+                                    required
+                                    value={editingRes.date}
+                                    onChange={(e) =>
+                                      setEditingRes({ ...editingRes, date: e.target.value })
+                                    }
+                                    className="w-full px-2.5 py-1.5 bg-[#F7F3EA] border border-[#D8CBB8]"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-semibold mb-0.5">
+                                    Giờ đến *
+                                  </label>
+                                  <select
+                                    value={editingRes.startTime}
+                                    onChange={(e) =>
+                                      setEditingRes({ ...editingRes, startTime: e.target.value })
+                                    }
+                                    className="w-full px-2.5 py-1.5 bg-[#F7F3EA] border border-[#D8CBB8]"
+                                  >
+                                    {timeSlots.map((slot) => (
+                                      <option key={slot} value={slot}>
+                                        {slot}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              </div>
+                              <div className="grid grid-cols-3 gap-2">
+                                <div>
+                                  <label className="block text-[11px] font-semibold mb-0.5">
+                                    Số khách *
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    max={10}
+                                    required
+                                    value={editingRes.partySize}
+                                    onChange={(e) =>
+                                      setEditingRes({
+                                        ...editingRes,
+                                        partySize: Number(e.target.value),
+                                      })
+                                    }
+                                    className="w-full px-2.5 py-1.5 bg-[#F7F3EA] border border-[#D8CBB8]"
+                                  />
+                                </div>
+                                <div className="col-span-2">
+                                  <label className="block text-[11px] font-semibold mb-0.5">
+                                    Ghi chú
+                                  </label>
+                                  <input
+                                    value={editingRes.note}
+                                    onChange={(e) =>
+                                      setEditingRes({ ...editingRes, note: e.target.value })
+                                    }
+                                    className="w-full px-2.5 py-1.5 bg-[#F7F3EA] border border-[#D8CBB8]"
+                                  />
+                                </div>
+                              </div>
+                              <div className="flex gap-2 pt-1">
+                                <button
+                                  type="submit"
+                                  className="px-3.5 py-1.5 bg-[#354D37] text-white font-bold"
+                                >
+                                  Lưu thay đổi
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingRes(null)}
+                                  className="px-3 py-1.5 border border-[#D8CBB8] font-semibold"
+                                >
+                                  Hủy
+                                </button>
+                              </div>
+                            </form>
                           )}
                         </div>
                       );
